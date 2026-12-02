@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { transitions, stops, works, links, photos } from './media.config.js';
+import { transitions, stops, works, links, photos, events } from './media.config.js';
 import { FrameStore } from './frames.js';
 import Player from './Player.jsx';
 import IQadamPanel from './IQadamPanel.jsx';
 import Simulator from './Simulator.jsx';
+import Events from './Events.jsx';
 
 // Виртуалды жол: әр аялдамада DW ұзындықтағы «тұрақты аймақ», аялдамалар арасында TR ұзындықтағы өту.
 // Бірлік — экран биіктігі (1 = бір экран биіктігіндей айналдыру).
@@ -69,7 +70,9 @@ export default function App() {
   const [moving, setMoving] = useState(false);
   const [rect, setRect] = useState(null);
   const [ready, setReady] = useState(false);
-  const [modal, setModal] = useState(null); // 'player' | 'iqadam' | 'sim'
+  const [modal, setModal] = useState(null); // 'player' | 'iqadam' | 'sim' | 'ev'
+  const [evIdx, setEvIdx] = useState(0);
+  const closeModal = useCallback(() => setModal(null), []);
   const [sheet, setSheet] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [fs, setFs] = useState(false);
@@ -342,8 +345,17 @@ export default function App() {
         {cur === 1 && hot && (
           <>
             <button className="hot" style={hot} onClick={() => setModal('player')} aria-label="Клуб жұмысының бейнесін көру" />
-            <div className="card" style={{ left: hot.left, top: hot.top + hot.height + 16 }}>
+            {events.map((ev, k) => {
+              const b = place(ev.hot);
+              return (
+                <button key={ev.url} className="hot ev-hot" style={b} onClick={() => { setEvIdx(k); setModal('ev'); }} aria-label={'Іс-шара: ' + ev.title} title={ev.date}>
+                  <span className="ev-tag">{k + 1}</span>
+                </button>
+              );
+            })}
+            <div className="card row" style={{ left: hot.left, top: hot.top + hot.height + 16 }}>
               <button className="act" onClick={() => setModal('player')}><span className="play" aria-hidden="true" />Бейнені көру</button>
+              <button className="act alt" onClick={() => { setEvIdx(0); setModal('ev'); }}>Іс-шаралар <span className="bs-n">{events.length}</span></button>
             </div>
           </>
         )}
@@ -376,6 +388,7 @@ export default function App() {
       {modal === 'player' && <Player works={works} onClose={() => setModal(null)} />}
       {modal === 'iqadam' && <IQadamPanel siteUrl={links.iqadamSite} onClose={() => setModal(null)} />}
       {modal === 'sim' && <Simulator onClose={() => setModal(null)} />}
+      {modal === 'ev' && <Events events={events} start={evIdx} onClose={closeModal} />}
     </div>
   );
 }

@@ -193,3 +193,24 @@ h3 { font-family: var(--sans); font-size: 13px; letter-spacing: .14em; text-tran
   .hint svg { animation: none; } .modal, .bsheet, .sheet-wrap { animation: none; }
   .stroke i, .acts, .hint { transition: none; }
 }
+
+/* Галереядағы іс-шаралар (2-сахна, кіші экрандар) */
+.ev-hot .ev-tag { position: absolute; left: 50%; top: -30px; transform: translateX(-50%); width: 24px; height: 24px; border-radius: 50%; background: var(--ivory); color: var(--espresso); border: 1px solid var(--brass); font: 600 13px/22px var(--sans); text-align: center; }
+.ev-hot:hover .ev-tag, .ev-hot:focus-visible .ev-tag { background: var(--brass); color: var(--porcelain); }
+.ev-sheet { width: min(760px, 100%); }
+.ev-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.ev-tab { all: unset; cursor: pointer; display: inline-flex; gap: 8px; align-items: center; padding: 8px 14px; border: 1px solid var(--hair); border-radius: 4px; font: 500 16px var(--sans); color: var(--espresso); }
+.ev-tab .bs-n { width: auto; }
+.ev-tab:hover { border-color: var(--brass); }
+.ev-tab.on { border-color: var(--brass); background: rgba(177, 138, 86, .12); }
+.ev-tab:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+.ev-body { animation: evIn .35s ease; }
+.ev-body h2 { margin: 0 0 16px; }
+.ev-actions { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin-top: 28px; }
+.ev-actions .ui-btn { text-decoration: none; }
+@keyframes evIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (max-width: 720px) { .ev-hot .ev-tag { top: -26px; width: 22px; height: 22px; line-height: 20px; } .ev-tab { font-size: 15px; padding: 7px 10px; } }
+.card.row { flex-direction: row; flex-wrap: wrap; }
+.act.alt { background: transparent; color: var(--espresso); border: 1px solid rgba(43, 33, 27, .3); }
+.act.alt:hover { border-color: var(--brass); background: rgba(177, 138, 86, .1); }
+.act.alt .bs-n { width: auto; }
