@@ -81,11 +81,29 @@ function ScreenMedia({ ev, rect }) {
 }
 
 // Видеоны canvas-қа салады; қара жолақтарды (letterbox) өзі тауып, кесіп тастайды
+// Экран видеолары сайт ашылғанда бір рет жүктеледі — галереяға келгенде бірден көрінеді
+const vcache = new Map();
+function screenVideo(src) {
+  let v = vcache.get(src);
+  if (!v) {
+    v = document.createElement('video');
+    Object.assign(v, { src, muted: true, loop: true, playsInline: true, preload: 'auto' });
+    v.load();
+    vcache.set(src, v);
+  }
+  return v;
+}
+function preloadScreens() {
+  for (const ev of events) {
+    if (/\.mp4$/i.test(ev.media)) screenVideo(ev.media);
+    else if (ev.media) new Image().src = ev.media;
+  }
+}
+
 function ScreenVideo({ src, style }) {
   const cv = useRef(null);
   useEffect(() => {
-    const v = document.createElement('video');
-    Object.assign(v, { src, muted: true, loop: true, playsInline: true, preload: 'auto' });
+    const v = screenVideo(src);
     v.play().catch(() => {});
     const probe = document.createElement('canvas'); probe.width = 18; probe.height = 32;
     const pc = probe.getContext('2d', { willReadFrequently: true });
@@ -110,7 +128,7 @@ function ScreenVideo({ src, style }) {
       ctx.drawImage(v, (vw - sw) / 2, sy0 + (sh0 - sh) / 2, sw, sh, 0, 0, SW, SH);
     };
     loop();
-    return () => { cancelAnimationFrame(raf); v.pause(); v.removeAttribute('src'); v.load(); };
+    return () => { cancelAnimationFrame(raf); v.pause(); };
   }, [src]);
   return <canvas ref={cv} className="screen-media" width={SW} height={SH} style={style} aria-hidden="true" />;
 }
@@ -124,6 +142,7 @@ export default function App() {
   const [moving, setMoving] = useState(false);
   const [rect, setRect] = useState(null);
   const [ready, setReady] = useState(false);
+  useEffect(() => { if (ready) preloadScreens(); }, [ready]);
   const [modal, setModal] = useState(null); // 'player' | 'iqadam' | 'sim' | 'ev'
   const [evIdx, setEvIdx] = useState(0);
   const closeModal = useCallback(() => setModal(null), []);
@@ -395,11 +414,16 @@ export default function App() {
       </div>
 
       {/* Сахна әрекеттері — тек аялдамада */}
+      {cur === 1 && rect && (
+        <div className="screens" aria-hidden="true">
+          {events.map((ev) => <ScreenMedia key={ev.media} ev={ev} rect={rect} />)}
+        </div>
+      )}
+
       <div className={'acts' + (moving ? ' hide' : '')}>
         {cur === 1 && hot && (
           <>
             <button className="hot" style={hot} onClick={() => setModal('player')} aria-label="Клуб жұмысының бейнесін көру" />
-            {rect && events.map((ev) => <ScreenMedia key={ev.media} ev={ev} rect={rect} />)}
             {events.map((ev, k) => {
               const b = place(ev.hot);
               return (
