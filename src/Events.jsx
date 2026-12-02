@@ -30,6 +30,10 @@ export default function Events({ events, start = 0, onClose }) {
           <button className="ui-btn ghost" onClick={onClose}>Жабу ✕</button>
         </div>
         <div className="ev-body" key={i}>
+          {ev.media && (/\.mp4$/i.test(ev.media)
+            ? <video className="ev-media" src={ev.media} controls autoPlay playsInline preload="metadata" />
+            : <img className="ev-media" src={ev.media} alt={ev.title} />)}
+          <div className="ev-text">
           <div className="eyebrow">{ev.date}</div>
           <h2>{ev.title}</h2>
           <p className="lead">{ev.text}</p>
@@ -38,6 +42,7 @@ export default function Events({ events, start = 0, onClose }) {
             <span className="card-note">Жазба мектептің Instagram парақшасында ашылады (интернет қажет).</span>
           </div>
         </div>
+          </div>
       </div>
     </div>
   );

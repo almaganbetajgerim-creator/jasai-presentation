@@ -214,3 +214,11 @@ h3 { font-family: var(--sans); font-size: 13px; letter-spacing: .14em; text-tran
 .act.alt { background: transparent; color: var(--espresso); border: 1px solid rgba(43, 33, 27, .3); }
 .act.alt:hover { border-color: var(--brass); background: rgba(177, 138, 86, .1); }
 .act.alt .bs-n { width: auto; }
+
+/* Галерея экрандарындағы видео/сурет (перспективамен) */
+.screen-media { position: absolute; left: 0; top: 0; transform-origin: 0 0; object-fit: cover; pointer-events: none; filter: brightness(.94) saturate(.95); backface-visibility: hidden; }
+.ev-sheet { width: min(980px, 100%); }
+.ev-body { display: grid; grid-template-columns: minmax(0, 300px) 1fr; gap: 32px; align-items: start; }
+.ev-media { width: 100%; max-height: 62vh; aspect-ratio: 9 / 16; object-fit: contain; background: var(--espresso); border-radius: 4px; display: block; }
+img.ev-media { aspect-ratio: auto; object-fit: cover; }
+@media (max-width: 720px) { .ev-body { grid-template-columns: 1fr; gap: 20px; } .ev-media { max-height: 46vh; } }

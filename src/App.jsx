@@ -61,6 +61,60 @@ const ArrowDown = () => (
   </svg>
 );
 
+// Тікбұрышты (w×h) кадрдағы төрт бұрышқа (TL, TR, BR, BL) салатын CSS matrix3d
+function quadMatrix(w, h, p) {
+  const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = p;
+  const dx1 = x1 - x2, dx2 = x3 - x2, dx3 = x0 - x1 + x2 - x3;
+  const dy1 = y1 - y2, dy2 = y3 - y2, dy3 = y0 - y1 + y2 - y3;
+  const den = dx1 * dy2 - dx2 * dy1;
+  const g = (dx3 * dy2 - dx2 * dy3) / den, k = (dx1 * dy3 - dx3 * dy1) / den;
+  const a = x1 - x0 + g * x1, b = x3 - x0 + k * x3, d = y1 - y0 + g * y1, e = y3 - y0 + k * y3;
+  return `matrix3d(${a / w},${d / w},0,${g / w},${b / h},${e / h},0,${k / h},0,0,1,0,${x0},${y0},0,1)`;
+}
+const SW = 300, SH = 400; // экран-медианың ішкі өлшемі
+
+function ScreenMedia({ ev, rect }) {
+  const pts = ev.quad.map(([x, y]) => [rect.ox + x * rect.dw, rect.oy + y * rect.dh]);
+  const style = { width: SW, height: SH, transform: quadMatrix(SW, SH, pts) };
+  if (!/\.mp4$/i.test(ev.media)) return <img className="screen-media" style={style} src={ev.media} alt="" aria-hidden="true" />;
+  return <ScreenVideo src={ev.media} style={style} />;
+}
+
+// Видеоны canvas-қа салады; қара жолақтарды (letterbox) өзі тауып, кесіп тастайды
+function ScreenVideo({ src, style }) {
+  const cv = useRef(null);
+  useEffect(() => {
+    const v = document.createElement('video');
+    Object.assign(v, { src, muted: true, loop: true, playsInline: true, preload: 'auto' });
+    v.play().catch(() => {});
+    const probe = document.createElement('canvas'); probe.width = 18; probe.height = 32;
+    const pc = probe.getContext('2d', { willReadFrequently: true });
+    const ctx = cv.current.getContext('2d');
+    let band = [0, 1], n = 0, raf;
+    const loop = () => {
+      raf = requestAnimationFrame(loop);
+      if (v.readyState < 2) return;
+      const vw = v.videoWidth, vh = v.videoHeight;
+      if (n++ % 12 === 0) {
+        pc.drawImage(v, 0, 0, 18, 32);
+        const d = pc.getImageData(0, 0, 18, 32).data;
+        const lit = (y) => { let m = 0; for (let x = 0; x < 18; x++) { const i = (y * 18 + x) * 4; m += d[i] + d[i + 1] + d[i + 2]; } return m / 54 > 14; };
+        let t = 0, b = 31;
+        while (t < 31 && !lit(t)) t++;
+        while (b > t && !lit(b)) b--;
+        band = b - t < 4 ? [0, 1] : [t / 32, (b + 1) / 32];
+      }
+      const sy0 = band[0] * vh, sh0 = (band[1] - band[0]) * vh;
+      const k = Math.max(SW / vw, SH / sh0);
+      const sw = SW / k, sh = SH / k;
+      ctx.drawImage(v, (vw - sw) / 2, sy0 + (sh0 - sh) / 2, sw, sh, 0, 0, SW, SH);
+    };
+    loop();
+    return () => { cancelAnimationFrame(raf); v.pause(); v.removeAttribute('src'); v.load(); };
+  }, [src]);
+  return <canvas ref={cv} className="screen-media" width={SW} height={SH} style={style} aria-hidden="true" />;
+}
+
 export default function App() {
   const canvasRef = useRef(null);
   const st = useRef({ v: C[0], target: C[0], animTo: null, lastWheel: 0, barrier: null, dir: 0, modal: false, touchY: null, lastDrawKey: '', lastImg: null });
@@ -345,6 +399,7 @@ export default function App() {
         {cur === 1 && hot && (
           <>
             <button className="hot" style={hot} onClick={() => setModal('player')} aria-label="Клуб жұмысының бейнесін көру" />
+            {rect && events.map((ev) => <ScreenMedia key={ev.media} ev={ev} rect={rect} />)}
             {events.map((ev, k) => {
               const b = place(ev.hot);
               return (
