@@ -87,13 +87,21 @@ function screenVideo(src) {
   let v = vcache.get(src);
   if (!v) {
     v = document.createElement('video');
-    Object.assign(v, { src, muted: true, loop: true, playsInline: true, preload: 'auto' });
+    // iOS Safari: атрибуттар src-тен бұрын, элемент бетте болуы керек
+    for (const a of ['muted', 'loop', 'playsinline', 'webkit-playsinline', 'autoplay']) v.setAttribute(a, '');
+    v.muted = true; v.defaultMuted = true; v.preload = 'auto';
+    v.className = 'vsrc';
+    v.src = src;
+    document.body.appendChild(v);
     v.load();
     vcache.set(src, v);
   }
   return v;
 }
 function preloadScreens() {
+  // Үнемдеу режимінде автоойнату тыйылса — бірінші түртуде қосамыз
+  const kick = () => vcache.forEach((v) => v.dataset.on && v.paused && v.play().catch(() => {}));
+  for (const e of ['pointerdown', 'touchstart', 'keydown', 'wheel']) window.addEventListener(e, kick, { passive: true });
   for (const ev of events) {
     if (/\.mp4$/i.test(ev.media)) screenVideo(ev.media);
     else if (ev.media) new Image().src = ev.media;
@@ -104,6 +112,7 @@ function ScreenVideo({ src, style }) {
   const cv = useRef(null);
   useEffect(() => {
     const v = screenVideo(src);
+    v.dataset.on = '1';
     v.play().catch(() => {});
     const probe = document.createElement('canvas'); probe.width = 18; probe.height = 32;
     const pc = probe.getContext('2d', { willReadFrequently: true });
@@ -128,7 +137,7 @@ function ScreenVideo({ src, style }) {
       ctx.drawImage(v, (vw - sw) / 2, sy0 + (sh0 - sh) / 2, sw, sh, 0, 0, SW, SH);
     };
     loop();
-    return () => { cancelAnimationFrame(raf); v.pause(); };
+    return () => { cancelAnimationFrame(raf); delete v.dataset.on; v.pause(); };
   }, [src]);
   return <canvas ref={cv} className="screen-media" width={SW} height={SH} style={style} aria-hidden="true" />;
 }

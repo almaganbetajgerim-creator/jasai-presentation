@@ -223,3 +223,4 @@ h3 { font-family: var(--sans); font-size: 13px; letter-spacing: .14em; text-tran
 img.ev-media { aspect-ratio: auto; object-fit: cover; }
 @media (max-width: 720px) { .ev-body { grid-template-columns: 1fr; gap: 20px; } .ev-media { max-height: 46vh; } }
 .screens { position: absolute; inset: 0; z-index: 4; pointer-events: none; overflow: hidden; }
+.vsrc { position: fixed; left: 0; top: 0; width: 2px; height: 2px; opacity: 0; pointer-events: none; z-index: -1; }
