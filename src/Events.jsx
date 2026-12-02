@@ -31,7 +31,7 @@ export default function Events({ events, start = 0, onClose }) {
         </div>
         <div className="ev-body" key={i}>
           {ev.media && (/\.mp4$/i.test(ev.media)
-            ? <video className="ev-media" src={ev.media} controls autoPlay playsInline preload="metadata" />
+            ? <video className="ev-media" src={ev.media} controls autoPlay muted playsInline preload="metadata" />
             : <img className="ev-media" src={ev.media} alt={ev.title} />)}
           <div className="ev-text">
           <div className="eyebrow">{ev.date}</div>
