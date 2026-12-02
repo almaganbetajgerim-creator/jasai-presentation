@@ -85,7 +85,7 @@ export default function Simulator({ onClose }) {
       ctx.clearRect(0, 0, W, H);
       // тақта бетінің жарығы
       const g = ctx.createRadialGradient(W * 0.5, H * 0.35, 0, W * 0.5, H * 0.4, W * 0.7);
-      g.addColorStop(0, 'rgba(120,200,190,.10)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      g.addColorStop(0, 'rgba(255,249,239,.06)'); g.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
 
       // рельс
@@ -95,7 +95,7 @@ export default function Simulator({ onClose }) {
       ctx.beginPath(); ctx.moveTo(0, railY - 2); ctx.lineTo(W, railY - 2); ctx.stroke();
 
       // метр шкаласы
-      ctx.fillStyle = 'rgba(240,235,220,.75)'; ctx.font = `${Math.max(12, H * 0.032)}px "Segoe UI", sans-serif`; ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(240,235,220,.75)'; ctx.font = `${Math.max(12, H * 0.032)}px "Golos Text", "Segoe UI", sans-serif`; ctx.textAlign = 'center';
       const m0 = Math.floor(s.camX), m1 = Math.ceil(s.camX + VIEW_M);
       for (let m = m0; m <= m1; m++) {
         const x = X(m);
@@ -110,18 +110,18 @@ export default function Simulator({ onClose }) {
 
       // уақыт белгілері
       const markY = railY - H * 0.2;
-      ctx.font = `600 ${Math.max(11, H * 0.026)}px "Segoe UI", sans-serif`;
+      ctx.font = `600 ${Math.max(11, H * 0.026)}px "Golos Text", "Segoe UI", sans-serif`;
       s.marks.forEach((mk, i) => {
         const x = X(mk.x);
         if (x < -40 || x > W + 40) return;
-        ctx.strokeStyle = 'rgba(232,178,92,.55)'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 5]);
+        ctx.strokeStyle = 'rgba(201,162,107,.6)'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 5]);
         ctx.beginPath(); ctx.moveTo(x, markY); ctx.lineTo(x, railY - 4); ctx.stroke(); ctx.setLineDash([]);
-        ctx.fillStyle = '#E8B25C'; ctx.beginPath(); ctx.arc(x, markY, Math.max(5, H * 0.012), 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#C9A26B'; ctx.beginPath(); ctx.arc(x, markY, Math.max(5, H * 0.012), 0, Math.PI * 2); ctx.fill();
         if (i % 2 === 0) { ctx.fillStyle = 'rgba(240,235,220,.85)'; ctx.fillText(`${fmt(mk.t, 1)} с`, x, markY - H * 0.035); }
         // аралық
         if (i > 0) {
           const px = X(s.marks[i - 1].x);
-          ctx.strokeStyle = 'rgba(232,178,92,.35)'; ctx.lineWidth = 2;
+          ctx.strokeStyle = 'rgba(201,162,107,.4)'; ctx.lineWidth = 2;
           ctx.beginPath(); ctx.moveTo(px, markY); ctx.lineTo(x, markY); ctx.stroke();
         }
       });
@@ -142,10 +142,10 @@ export default function Simulator({ onClose }) {
       // жылдамдық векторы
       if (s.v > 0.01) {
         const len = s.v * ppm * 0.45, y = body - ch * 0.9;
-        ctx.strokeStyle = '#7FE0C4'; ctx.fillStyle = '#7FE0C4'; ctx.lineWidth = 4;
+        ctx.strokeStyle = '#FFF9EF'; ctx.fillStyle = '#FFF9EF'; ctx.lineWidth = 4;
         ctx.beginPath(); ctx.moveTo(cx, y); ctx.lineTo(cx + len, y); ctx.stroke();
         ctx.beginPath(); ctx.moveTo(cx + len + 12, y); ctx.lineTo(cx + len, y - 8); ctx.lineTo(cx + len, y + 8); ctx.fill();
-        ctx.font = `italic 600 ${Math.max(13, H * 0.035)}px Cambria, Georgia, serif`; ctx.textAlign = 'left';
+        ctx.font = `italic 600 ${Math.max(13, H * 0.035)}px Lora, Cambria, serif`; ctx.textAlign = 'left';
         ctx.fillText('v', cx + len + 18, y + 6); ctx.textAlign = 'center';
       }
     };

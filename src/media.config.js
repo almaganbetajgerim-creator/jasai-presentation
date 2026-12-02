@@ -32,11 +32,11 @@ export const links = {
 };
 
 // Сахналар. Координаттар — кадрдың үлесі (0..1): x, y, w, h.
-// focus — телефонда кадр қиылғанда ортада қалатын нүкте.
+// focus — тар экранда ортада қалатын нүкте; span — тар экранда толық көрінуге тиіс кадр ені (үлесі).
 export const stops = [
-  { id: 'jasai',  label: 'JasAI клубы',            focus: 0.62 },
-  { id: 'works',  label: 'Клуб жұмыстары',         focus: 0.30, hot: { x: 0.11, y: 0.08, w: 0.335, h: 0.57 } },
-  { id: 'iqadam', label: 'IQadam',                 focus: 0.49, hot: { x: 0.305, y: 0.38, w: 0.375, h: 0.40 } },
-  { id: 'bot',    label: 'ҚМЖ көмекшісі',          focus: 0.52, hot: { x: 0.375, y: 0.02, w: 0.285, h: 0.92 } },
-  { id: 'newton', label: 'Ньютонның бірінші заңы', focus: 0.50, hot: { x: 0.30, y: 0.24, w: 0.415, h: 0.32 } },
+  { id: 'jasai',  label: 'JasAI клубы',            focus: 0.665, span: 0.5 },
+  { id: 'works',  label: 'Клуб жұмыстары',         focus: 0.28, span: 0.38, hot: { x: 0.11, y: 0.08, w: 0.335, h: 0.57 } },
+  { id: 'iqadam', label: 'IQadam',                 focus: 0.49, span: 0.42, hot: { x: 0.305, y: 0.38, w: 0.375, h: 0.40 } },
+  { id: 'bot',    label: 'ҚМЖ көмекшісі',          focus: 0.52, span: 0.32, hot: { x: 0.375, y: 0.02, w: 0.285, h: 0.92 } },
+  { id: 'newton', label: 'Ньютонның бірінші заңы', focus: 0.51, span: 0.46, hot: { x: 0.30, y: 0.24, w: 0.415, h: 0.32 } },
 ];

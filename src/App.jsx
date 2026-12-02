@@ -9,13 +9,13 @@ import Simulator from './Simulator.jsx';
 // Бірлік — экран биіктігі (1 = бір экран биіктігіндей айналдыру).
 const DW = 0.5, TR = 1.25;
 const N = stops.length;
-const S = stops.map((_, k) => k * (DW + TR));          // аялдама аймағының басы
-const C = S.map((s) => s + DW / 2);                      // аялдама ортасы
+const S = stops.map((_, k) => k * (DW + TR));
+const C = S.map((s) => s + DW / 2);
 const TOTAL = S[N - 1] + DW;
 const FW = 1280, FH = 720;
 const base = import.meta.env.BASE_URL;
+const SMOOTH = 5.5; // камераның инерциясы: аз болса — жұмсағырақ
 
-// v (жол позициясы) → u (камера: 0..N-1, бүтін сан = аялдама)
 function camOf(v) {
   for (let k = 0; k < N; k++) {
     if (v <= S[k] + DW) return k;
@@ -24,45 +24,68 @@ function camOf(v) {
   return N - 1;
 }
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
-
-function coverRect(W, H, focus) {
-  const s = Math.max(W / FW, H / FH);
-  const dw = FW * s, dh = FH * s;
-  const ox = clamp(W / 2 - focus * dw, W - dw, 0);
-  const oy = (H - dh) / 2;
-  return { ox, oy, dw, dh };
+const ease = (x) => x * x * (3 - 2 * x); // өту басы мен соңын жұмсарту
+function nearestIdx(v) {
+  let best = 0;
+  C.forEach((c, k) => { if (Math.abs(c - v) < Math.abs(C[best] - v)) best = k; });
+  return best;
 }
+// Кадрды экранға орналастыру: әдетте cover; тар экранда сахнаның басты нысаны (span) толық сыюы үшін кішірейеді
+function coverRect(W, H, focus, span = 1) {
+  const cover = Math.max(W / FW, H / FH);
+  const s = Math.min(cover, W / (FW * span));
+  const dw = FW * s, dh = FH * s;
+  const oy = dh >= H ? (H - dh) / 2 : (H - dh) * 0.42;
+  return { ox: clamp(W / 2 - focus * dw, W - dw, 0), oy, dw, dh, letter: dh < H - 1 };
+}
+
+const IconExpand = () => (
+  <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="square">
+    <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+  </svg>
+);
+const IconCollapse = () => (
+  <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="square">
+    <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />
+  </svg>
+);
+const IconList = () => (
+  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+    <path d="M8 6h12M8 12h12M8 18h12" /><circle cx="4" cy="6" r=".6" fill="currentColor" /><circle cx="4" cy="12" r=".6" fill="currentColor" /><circle cx="4" cy="18" r=".6" fill="currentColor" />
+  </svg>
+);
+const ArrowDown = () => (
+  <svg viewBox="0 0 16 40" width="12" height="30" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round">
+    <path d="M8 2v35M3 32l5 5 5-5" />
+  </svg>
+);
 
 export default function App() {
   const canvasRef = useRef(null);
   const st = useRef({ v: C[0], target: C[0], animTo: null, lastWheel: 0, barrier: null, dir: 0, modal: false, touchY: null, lastDrawKey: '', lastImg: null });
   const store = useRef(null);
   const [atStop, setAtStop] = useState(0);
-  const [moving, setMoving] = useState(false);
   const [near, setNear] = useState(0);
+  const [moving, setMoving] = useState(false);
   const [rect, setRect] = useState(null);
-  const [progress, setProgress] = useState(0);
+  const [ready, setReady] = useState(false);
   const [modal, setModal] = useState(null); // 'player' | 'iqadam' | 'sim'
+  const [sheet, setSheet] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const [fs, setFs] = useState(false);
   const reduced = typeof window !== 'undefined' && (window.matchMedia('(prefers-reduced-motion: reduce)').matches || /[?&]static/.test(location.search));
   const [staticMode, setStaticMode] = useState(reduced);
-  const [loadError, setLoadError] = useState(false);
+  const staticModeRef = useRef(staticMode);
+  staticModeRef.current = staticMode;
 
-  st.current.modal = !!modal;
-  if (import.meta.env.DEV) window.__jas = { st: st.current, C, TOTAL };
+  st.current.modal = !!modal || sheet;
+  if (import.meta.env.DEV) window.__jas = { st: st.current, C, TOTAL, store };
 
-  // ─── навигация ───
   const goStop = useCallback((k) => {
     const s = st.current;
-    k = clamp(k, 0, N - 1);
-    s.animTo = C[k];
+    s.animTo = C[clamp(k, 0, N - 1)];
     s.barrier = null;
   }, []);
-  const nearestStop = () => {
-    const v = st.current.target;
-    let best = 0;
-    C.forEach((c, k) => { if (Math.abs(c - v) < Math.abs(C[best] - v)) best = k; });
-    return best;
-  };
   const step = useCallback((d) => {
     const s = st.current;
     const v = s.animTo ?? s.target;
@@ -74,23 +97,20 @@ export default function App() {
 
   // ─── кадрларды жүктеу ───
   useEffect(() => {
-    const fs = new FrameStore((l, t, f) => {
-      setProgress(l / t);
-      if (f > 20 && l < 5) setLoadError(true);
-    });
-    store.current = fs;
-    fs.start(0);
-    // Құрылғы баяу болса (бірінші өту 15 с ішінде жүктелмесе) — статикалық режим
-    const to = setTimeout(() => { if (!fs.ready[0].every(Boolean)) setStaticMode(true); }, 15000);
-    return () => clearTimeout(to);
+    const fsr = new FrameStore((l) => { if (l > 6) setReady(true); });
+    store.current = fsr;
+    fsr.start();
+    const to = setTimeout(() => { if (fsr.loaded < transitions[0].count) setStaticMode(true); }, 15000);
+    const onFs = () => setFs(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', onFs);
+    return () => { clearTimeout(to); document.removeEventListener('fullscreenchange', onFs); };
   }, []);
 
-  // ─── енгізу: дөңгелек, тачпад, сенсор, пернетақта ───
+  // ─── енгізу ───
   useEffect(() => {
     const s = st.current;
     const H = () => window.innerHeight;
     const startGesture = (dir) => {
-      // Бір қимыл келесі аялдамадан аса алмайды
       const v = s.target;
       let b = null;
       if (dir > 0) { const k = C.findIndex((c) => c > v + 1e-3); b = k < 0 ? null : C[k]; }
@@ -106,7 +126,6 @@ export default function App() {
       if (now - s.lastWheel > 220 || dir !== s.dir) startGesture(dir);
       s.lastWheel = now;
       if (staticModeRef.current) {
-        // статикалық режим: бір қимыл = бір аялдама
         if (s.barrier !== null && s.target !== s.barrier) { s.target = s.barrier; s.v = s.barrier; }
         return;
       }
@@ -116,23 +135,24 @@ export default function App() {
       s.target = t;
     };
     const onWheel = (e) => {
-      if (s.modal) return; // панель ішінде өз айналдыруы жұмыс істейді
+      if (s.modal) return;
       e.preventDefault();
       let d = e.deltaY;
       if (e.deltaMode === 1) d *= 40; else if (e.deltaMode === 2) d *= H();
-      d = clamp(d, -160, 160);
+      d = clamp(d, -140, 140);
       move(d / H());
     };
     const onTouchStart = (e) => { if (!s.modal) { s.touchY = e.touches[0].clientY; s.lastWheel = 0; } };
     const onTouchMove = (e) => {
       if (s.modal || s.touchY === null) return;
+      if (e.target.closest && e.target.closest('button, a')) return;
       e.preventDefault();
       const y = e.touches[0].clientY; const d = (s.touchY - y) * 1.6; s.touchY = y;
       move(d / H());
     };
     const onTouchEnd = () => { s.touchY = null; };
     const onKey = (e) => {
-      if (s.modal) return; // ашық элемент пернетақтаны өзі басқарады
+      if (s.modal) return;
       if (['ArrowRight', 'PageDown', 'ArrowDown', ' '].includes(e.key)) { e.preventDefault(); step(1); }
       else if (['ArrowLeft', 'PageUp', 'ArrowUp'].includes(e.key)) { e.preventDefault(); step(-1); }
       else if (e.key === 'Home') { e.preventDefault(); goStop(0); }
@@ -152,79 +172,101 @@ export default function App() {
     };
   }, [step, goStop]);
 
-  const staticModeRef = useRef(staticMode);
-  staticModeRef.current = staticMode;
-
   // ─── сурет салу циклы ───
   useEffect(() => {
     const cv = canvasRef.current;
-    const ctx = cv.getContext('2d');
+    const ctx = cv.getContext('2d', { alpha: false });
     const s = st.current;
-    let raf, last = performance.now(), prevStop = -2, prevNear = -1, prevMoving = null, prevRectKey = '';
+    let raf, last = performance.now(), prevStop = -2, prevNear = -1, prevMoving = null, prevRectKey = '', wasScrolled = false;
     const photoImgs = photos.map((p) => { const i = new Image(); i.src = base + p; return i; });
     let fadeFrom = null, fadeT = 1;
+    const bg = document.createElement('canvas'); bg.width = 48; bg.height = 27;
+    const bctx = bg.getContext('2d');
 
     const resize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       cv.width = Math.round(window.innerWidth * dpr);
       cv.height = Math.round(window.innerHeight * dpr);
+      ctx.imageSmoothingQuality = 'high';
       s.lastDrawKey = '';
     };
     resize();
     window.addEventListener('resize', resize);
 
-    const frameFor = (u) => {
-      const fs = store.current;
-      if (!fs) return null;
-      if (u <= 0) return fs.get(0, 0);
-      const t = Math.min(transitions.length - 1, Math.ceil(u) - 1);
-      const frac = clamp(u - t, 0, 1);
-      const i = Math.round(frac * (transitions[t].count - 1));
-      return fs.get(t, i);
-    };
-
     const loop = (now) => {
       const dt = Math.min(0.1, (now - last) / 1000); last = now;
-      // пернетақта анимациясы: тұрақты жылдамдықпен келесі аялдамаға
       if (s.animTo !== null) {
-        const sp = (TR + DW) / 1.9; // бір өту ≈ 1,9 с
-        const d = s.animTo - s.target;
-        if (Math.abs(d) < sp * dt) { s.target = s.animTo; s.animTo = null; }
-        else s.target += Math.sign(d) * sp * dt;
-      }
+        // пернетақта: ease-in-out қозғалыс
+        if (s.animFrom === undefined || s.animGoal !== s.animTo) { s.animFrom = s.target; s.animGoal = s.animTo; s.animT = 0; }
+        const dist = Math.abs(s.animGoal - s.animFrom);
+        const dur = Math.max(0.6, dist / (TR + DW) * 2.2);
+        s.animT = Math.min(1, s.animT + dt / dur);
+        s.target = s.animFrom + (s.animGoal - s.animFrom) * ease(s.animT);
+        if (s.animT >= 1) { s.target = s.animGoal; s.animTo = null; s.animFrom = undefined; }
+      } else s.animFrom = undefined;
       if (staticModeRef.current) s.v = s.target;
       else {
-        s.v += (s.target - s.v) * (1 - Math.exp(-dt * 9));
-        if (Math.abs(s.target - s.v) < 0.0005) s.v = s.target;
+        s.v += (s.target - s.v) * (1 - Math.exp(-dt * SMOOTH));
+        if (Math.abs(s.target - s.v) < 0.0003) s.v = s.target;
       }
+      if (!wasScrolled && Math.abs(s.target - C[0]) > 0.03) { wasScrolled = true; setScrolled(true); }
+
       const u = camOf(s.v);
       const k0 = Math.floor(u), k1 = Math.min(N - 1, k0 + 1), f = u - k0;
-      const focus = stops[k0].focus + (stops[k1].focus - stops[k0].focus) * f;
+      const focus = stops[k0].focus + (stops[k1].focus - stops[k0].focus) * ease(f);
+      const sp0 = stops[k0].span ?? 1, sp1 = stops[k1].span ?? 1;
+      const span = sp0 + (sp1 - sp0) * ease(f);
       const W = cv.width, Hh = cv.height;
-      const r = coverRect(W, Hh, focus);
+      const r = coverRect(W, Hh, focus, span);
+      // тар экран: жоғарғы және төменгі бос жерді сол кадрдың бұлыңғыр жалғасымен толтыру
+      const paint = (img, alpha = 1) => {
+        if (r.letter) {
+          bctx.globalAlpha = 1; bctx.drawImage(img, 0, 0, bg.width, bg.height);
+          const bs = Math.max(W / bg.width, Hh / bg.height);
+          ctx.globalAlpha = alpha; ctx.drawImage(bg, (W - bg.width * bs) / 2, (Hh - bg.height * bs) / 2, bg.width * bs, bg.height * bs);
+          ctx.fillStyle = `rgba(23,17,13,${0.28 * alpha})`; ctx.fillRect(0, 0, W, Hh);
+        }
+        ctx.globalAlpha = alpha; ctx.drawImage(img, r.ox, r.oy, r.dw, r.dh); ctx.globalAlpha = 1;
+      };
+      const fsr = store.current;
+      let key = '', drawn = false;
 
-      let img;
       if (staticModeRef.current) {
         const k = Math.round(u);
-        img = (store.current && store.current.stopReady(k)) ? frameFor(k) : photoImgs[k];
-        if (img !== s.lastImg && s.lastImg) { fadeFrom = s.lastImg; fadeT = 0; }
-      } else img = frameFor(u);
-      if (!img || !(img.complete ?? true) || !img.naturalWidth) img = s.lastImg; // соңғы дайын кадрды ұстау
-      fadeT = Math.min(1, fadeT + dt / 0.35);
-      const key = `${W}x${Hh}|${img && img.src}|${fadeT}`;
-      if (img && key !== s.lastDrawKey) {
-        if (fadeFrom && fadeT < 1) {
-          ctx.globalAlpha = 1; ctx.drawImage(fadeFrom, r.ox, r.oy, r.dw, r.dh);
-          ctx.globalAlpha = fadeT; ctx.drawImage(img, r.ox, r.oy, r.dw, r.dh); ctx.globalAlpha = 1;
-        } else ctx.drawImage(img, r.ox, r.oy, r.dw, r.dh);
-        s.lastDrawKey = key; s.lastImg = img;
+        const img = (fsr && fsr.stopFrame(k)) || (photoImgs[k].naturalWidth ? photoImgs[k] : null);
+        if (img && img !== s.lastImg && s.lastImg) { fadeFrom = s.lastImg; fadeT = 0; }
+        fadeT = Math.min(1, fadeT + dt / 0.35);
+        key = `${W}x${Hh}|s${k}|${fadeT.toFixed(2)}|${!!img}`;
+        if (img && key !== s.lastDrawKey) {
+          if (fadeFrom && fadeT < 1) { paint(fadeFrom); paint(img, fadeT); }
+          else paint(img);
+          s.lastImg = img; drawn = true;
+        }
+      } else if (fsr) {
+        fsr.setCamera(u);
+        let t, fi;
+        if (u <= 0) { t = 0; fi = 0; }
+        else { t = Math.min(transitions.length - 1, Math.ceil(u) - 1); fi = clamp(u - t, 0, 1) * (transitions[t].count - 1); }
+        const i0 = Math.floor(fi), i1 = Math.min(transitions[t].count - 1, i0 + 1), a = fi - i0;
+        const img0 = fsr.get(t, i0);
+        const blend = a > 0.02 && fsr.has(t, i0) && fsr.has(t, i1) ? fsr.bmp[t][i1] : null;
+        key = `${W}x${Hh}|${t}:${i0}|${blend ? a.toFixed(2) : 0}|${Math.round(r.ox)}|${Math.round(r.dw)}|${!!img0}`;
+        if (key !== s.lastDrawKey) {
+          const img = img0 || s.lastImg; // соңғы дайын кадрды ұстау
+          if (img) {
+            paint(img);
+            // көрші кадрлардың жұмсақ ауысуы — 24 к/с видео айналдыруда сатылы көрінбейді
+            if (blend) { ctx.globalAlpha = a; ctx.drawImage(blend, r.ox, r.oy, r.dw, r.dh); ctx.globalAlpha = 1; }
+            if (img0) s.lastImg = img0;
+            drawn = true;
+          }
+        }
       }
+      if (drawn) s.lastDrawKey = key;
 
-      // аялдамада тұрмыз ба?
       const k = nearestIdx(s.v);
       const resting = Math.abs(s.v - C[k]) <= DW / 2 + 1e-4 && Math.abs(s.target - s.v) < 0.004 && s.animTo === null;
-      const isMoving = !resting;
-      if (isMoving !== prevMoving) { prevMoving = isMoving; setMoving(isMoving); }
+      if (!resting !== prevMoving) { prevMoving = !resting; setMoving(!resting); }
       if (k !== prevNear) { prevNear = k; setNear(k); }
       if (resting && k !== prevStop) { prevStop = k; setAtStop(k); }
       if (!resting && prevStop !== -1) { prevStop = -1; setAtStop(-1); }
@@ -237,80 +279,95 @@ export default function App() {
     return () => { cancelAnimationFrame(raf); window.removeEventListener('resize', resize); };
   }, []);
 
+  useEffect(() => {
+    if (!sheet) return;
+    const onKey = (e) => { if (e.key === 'Escape') setSheet(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [sheet]);
+
   const toggleFs = () => {
     if (document.fullscreenElement) document.exitFullscreen();
     else document.documentElement.requestFullscreen?.().catch(() => {});
   };
-
-  // кадр координатасын экранға аудару
-  const place = (h) => rect && h ? {
-    left: rect.ox + h.x * rect.dw, top: rect.oy + h.y * rect.dh, width: h.w * rect.dw, height: h.h * rect.dh,
-  } : null;
-
+  const place = (h) => rect && h ? { left: rect.ox + h.x * rect.dw, top: rect.oy + h.y * rect.dh, width: h.w * rect.dw, height: h.h * rect.dh } : null;
   const cur = atStop;
-  const active = cur >= 0 ? cur : -1;
-  const stopNow = cur >= 0 ? stops[cur] : null;
-  const hot = stopNow && place(stopNow.hot);
+  const hot = cur >= 0 ? place(stops[cur].hot) : null;
+  const fsLabel = fs ? 'Толық экраннан шығу' : 'Толық экран';
 
   return (
     <div className="app">
       <canvas ref={canvasRef} className="stage" aria-hidden="true" />
-      {progress < 0.05 && !loadError && <div className="loading">Жүктелуде…</div>}
+      <div className="veil" aria-hidden="true" />
+      {!ready && <div className="loading">Жүктелуде…</div>}
 
-      <header className="top">
-        <div className="brand">JasAI <span>клубы</span></div>
-        <button className="ui-btn ghost" onClick={toggleFs}>Толық экран</button>
-      </header>
+      <button className="fs-btn" onClick={toggleFs} aria-label={fsLabel} title={fsLabel}>
+        {fs ? <IconCollapse /> : <IconExpand />}
+      </button>
 
-      <nav className="dots" aria-label="Сахналар">
-        {stops.map((s, i) => (
-          <button key={s.id} className={'dot' + (i === near ? ' on' : '')}
-            onClick={() => goStop(i)} aria-label={s.label}>
-            <span className="dl">{s.label}</span><i />
-          </button>
-        ))}
+      {/* Компьютер: ағымдағы сахна атауы және бес штрих */}
+      <nav className="nav" aria-label="Сахналар">
+        <div className="scene-name" aria-live="polite">{stops[near].label}</div>
+        <div className="strokes">
+          {stops.map((s, i) => (
+            <button key={s.id} className={'stroke' + (i === near ? ' on' : '')} onClick={() => goStop(i)}
+              aria-label={s.label} aria-current={i === near ? 'step' : undefined} title={s.label}><i /></button>
+          ))}
+        </div>
       </nav>
+
+      {/* Телефон: «Бөлімдер» батырмасы және төменнен ашылатын мәзір */}
+      <button className="sections-btn" onClick={() => setSheet(true)} aria-haspopup="dialog" aria-expanded={sheet}>
+        <IconList /> Бөлімдер
+      </button>
+      {sheet && (
+        <div className="sheet-wrap" onClick={(e) => e.target === e.currentTarget && setSheet(false)}>
+          <div className="bsheet" role="dialog" aria-label="Бөлімдер">
+            <div className="bsheet-grip" />
+            {stops.map((s, i) => (
+              <button key={s.id} className={'bs-item' + (i === near ? ' on' : '')} onClick={() => { setSheet(false); goStop(i); }}>
+                <span className="bs-n">{i + 1}</span>{s.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className={'hint' + (scrolled || cur !== 0 ? ' gone' : '')} aria-hidden={scrolled}>
+        <span>Төмен айналдырыңыз</span><ArrowDown />
+      </div>
 
       {/* Сахна әрекеттері — тек аялдамада */}
       <div className={'acts' + (moving ? ' hide' : '')}>
-        {cur === 0 && (
-          <div className="hint">Жалғастыру үшін төмен айналдырыңыз <b>⌄</b></div>
-        )}
-
         {cur === 1 && hot && (
           <>
             <button className="hot" style={hot} onClick={() => setModal('player')} aria-label="Клуб жұмысының бейнесін көру" />
-            <div className="tag" style={{ left: hot.left, top: hot.top + hot.height + 14 }}>
-              <div className="eyebrow">Клуб жұмыстары</div>
-              <button className="ui-btn" onClick={() => setModal('player')}>▶ Бейнені көру</button>
+            <div className="card" style={{ left: hot.left, top: hot.top + hot.height + 16 }}>
+              <button className="act" onClick={() => setModal('player')}><span className="play" aria-hidden="true" />Бейнені көру</button>
             </div>
           </>
         )}
-
         {cur === 2 && hot && (
           <>
             <button className="hot" style={hot} onClick={() => setModal('iqadam')} aria-label="IQadam жобасы туралы" />
-            <div className="tag center" style={{ left: hot.left + hot.width / 2, top: hot.top + hot.height + 14 }}>
-              <div className="motto">«Жас ұстаздың ақылды алғашқы қадамы»</div>
-              <button className="ui-btn" onClick={() => setModal('iqadam')}>Жоба туралы</button>
+            <div className="card center" style={{ left: hot.left + hot.width / 2, top: hot.top + hot.height + 16 }}>
+              <div className="card-t">«Жас ұстаздың ақылды алғашқы қадамы»</div>
+              <button className="act" onClick={() => setModal('iqadam')}>Жоба туралы</button>
             </div>
           </>
         )}
-
         {cur === 3 && hot && (
-          <div className="tag side" style={{ left: hot.left + hot.width + 22, top: hot.top + hot.height * 0.38 }}>
-            <div className="eyebrow">ҚМЖ көмекшісі</div>
-            <div className="handle">@kmzh_helper_bot</div>
-            <a className="ui-btn" href={links.bot} target="_blank" rel="noopener noreferrer">Ботты ашу ↗</a>
-            <div className="note">Суреттегі хат алмасу — иллюстрация. Бот Telegram-да жаңа қойындыда ашылады.</div>
+          <div className="card side" style={{ left: hot.left + hot.width + 24, top: hot.top + hot.height * 0.42 }}>
+            <div className="card-t">@kmzh_helper_bot</div>
+            <a className="act" href={links.bot} target="_blank" rel="noopener noreferrer">Ботты ашу <span aria-hidden="true">↗</span></a>
+            <div className="card-note">Суреттегі хат алмасу — иллюстрация. Бот Telegram-да жаңа қойындыда ашылады.</div>
           </div>
         )}
-
         {cur === 4 && hot && (
           <>
             <button className="hot" style={hot} onClick={() => setModal('sim')} aria-label="Симуляторды іске қосу" />
-            <div className="tag center" style={{ left: hot.left + hot.width / 2, top: hot.top + hot.height + 14 }}>
-              <button className="ui-btn" onClick={() => setModal('sim')}>Симуляторды іске қосу</button>
+            <div className="card center" style={{ left: hot.left + hot.width / 2, top: hot.top + hot.height + 16 }}>
+              <button className="act" onClick={() => setModal('sim')}>Симуляторды іске қосу</button>
             </div>
           </>
         )}
@@ -321,10 +378,4 @@ export default function App() {
       {modal === 'sim' && <Simulator onClose={() => setModal(null)} />}
     </div>
   );
-}
-
-function nearestIdx(v) {
-  let best = 0;
-  C.forEach((c, k) => { if (Math.abs(c - v) < Math.abs(C[best] - v)) best = k; });
-  return best;
 }
