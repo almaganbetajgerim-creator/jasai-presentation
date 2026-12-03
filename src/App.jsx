@@ -98,7 +98,9 @@ function screenVideo(src) {
   }
   return v;
 }
+let preloaded = false;
 function preloadScreens() {
+  if (preloaded) return; preloaded = true;
   // Үнемдеу режимінде автоойнату тыйылса — бірінші түртуде қосамыз
   const kick = () => vcache.forEach((v) => v.dataset.on && v.paused && v.play().catch(() => {}));
   for (const e of ['pointerdown', 'touchstart', 'keydown', 'wheel']) window.addEventListener(e, kick, { passive: true });
@@ -151,7 +153,10 @@ export default function App() {
   const [moving, setMoving] = useState(false);
   const [rect, setRect] = useState(null);
   const [ready, setReady] = useState(false);
-  useEffect(() => { if (ready) preloadScreens(); }, [ready]);
+  const [framesDone, setFramesDone] = useState(false);
+  const screensRef = useRef(null);
+  // Экран видеолары кадрлар жүктеліп біткен соң (немесе галереяға жақындағанда) жүктеледі — өтулерге кедергі болмайды
+  useEffect(() => { if (framesDone || near === 1) preloadScreens(); }, [framesDone, near]);
   const [modal, setModal] = useState(null); // 'player' | 'iqadam' | 'sim' | 'ev'
   const [evIdx, setEvIdx] = useState(0);
   const closeModal = useCallback(() => setModal(null), []);
@@ -182,7 +187,7 @@ export default function App() {
 
   // ─── кадрларды жүктеу ───
   useEffect(() => {
-    const fsr = new FrameStore((l) => { if (l > 6) setReady(true); });
+    const fsr = new FrameStore((l, tot, f) => { if (l > 6) setReady(true); if (l + f >= tot) setFramesDone(true); });
     store.current = fsr;
     fsr.start();
     const to = setTimeout(() => { if (fsr.loaded < transitions[0].count) setStaticMode(true); }, 15000);
@@ -350,6 +355,11 @@ export default function App() {
       if (drawn) s.lastDrawKey = key;
 
       const k = nearestIdx(s.v);
+      // Экрандағы видео камера қозғала бастағанда біртіндеп сөнеді, тоқтағанда біртіндеп жанады
+      if (screensRef.current) {
+        const d = Math.max(0, Math.abs(s.v - C[1]) - DW / 2);
+        screensRef.current.style.opacity = String(Math.max(0, 1 - d / 0.12));
+      }
       const resting = Math.abs(s.v - C[k]) <= DW / 2 + 1e-4 && Math.abs(s.target - s.v) < 0.004 && s.animTo === null;
       if (!resting !== prevMoving) { prevMoving = !resting; setMoving(!resting); }
       if (k !== prevNear) { prevNear = k; setNear(k); }
@@ -423,8 +433,8 @@ export default function App() {
       </div>
 
       {/* Сахна әрекеттері — тек аялдамада */}
-      {cur === 1 && rect && (
-        <div className="screens" aria-hidden="true">
+      {near === 1 && rect && (
+        <div className="screens" ref={screensRef} aria-hidden="true">
           {events.map((ev) => <ScreenMedia key={ev.media} ev={ev} rect={rect} />)}
         </div>
       )}
